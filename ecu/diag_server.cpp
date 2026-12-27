@@ -7,6 +7,9 @@ namespace
 {
 
 constexpr std::array<std::uint8_t, 4> kVersion = { '1', '.', '0', '0' };
+constexpr std::uint8_t kHotLimit = 3;  // 연속 3번 넘어야 고장 - 디바운스에 사용
+constexpr std::uint16_t kMargin = 20;  // 2.0도 더 식어야 정상 - 히스테리시스에 사용
+constexpr std::uint8_t kSupportedStatus = kTestFailed | kConfirmedDtc;
 
 Message negative(const Message& request, std::uint8_t nrc)
 {
@@ -34,6 +37,29 @@ void DiagServer::updateTemperature(std::int16_t temperature)
   // value >> 8에서 int16_t를 그대로 사용하면 부호 비트를 채우며 밀릴 수 있어 컴파일러에 따라 결과가 달라질 수 있음
   // uint16_t로 변경하면 항상 0으로 채워짐 - 결과 예측 가능
   temperature_ = temperature;
+
+  if (temperature > limit_)
+  {
+    if (hotCount_ < kHotLimit)
+    {
+      ++hotCount_;
+    }
+    if (hotCount_ == kHotLimit)
+    {
+      // |= : 비트 켜기
+      dtcStatus_ |= kTestFailed | kConfirmedDtc;
+    }
+  }
+  else
+  {
+    hotCount_ = 0;
+    // 78도 보다 낮아져야 지금 고장을 끈다.
+    if (temperature < limit_ - kMargin)
+    {
+      // &= ~ : 비트 끄기
+      dtcStatus_ &= ~kTestFailed;  // 기록(bit 3은 남긴다
+    }
+  }
 }
 
 Message DiagServer::handle(const Message& request)
@@ -47,6 +73,10 @@ Message DiagServer::handle(const Message& request)
     // switch의 case에는 이런 상수만 사용 가능
     case kReadData:
       return readData(request);
+    case kReadDtc:
+      return readDtc(request);
+    case kClearDtc:
+      return clearDtc(request);
     default:  // 모르는 번호면 NRC 0x11로 응답
       return negative(request, kServiceNotSupported);
   }
@@ -80,4 +110,56 @@ Message DiagServer::readData(const Message& request) const
     default:  // 없는 DID는 0x31(범위를 벗어난 요청)
       return negative(request, kRequestOutOfRange);
   }
+}
+
+// 요청: 19 02 마스크       응답: 59 02 지원비트 [DTC(2) FTB(1) 상태(1)]
+Message DiagServer::readDtc(const Message& request) const
+{
+  if (request.size < 2)
+  {
+    return negative(request, kIncorrectLength);
+  }
+
+  // 02는 상태가 마스크와 겹치는 DTC를 모두 알려달라는 하위 기능
+  if (request.data[1] != 0x02)
+  {
+    return negative(request, kSubFunctionNotSupported);
+  }
+
+  if (request.size != 3)
+  {
+    return negative(request, kIncorrectLength);
+  }
+
+  Message response = positive(request);
+  response.add(0x02);
+  response.add(kSupportedStatus);  // 지원하는 상태 비트 (kTestFailed | kConfirmedDtc)
+  // dtcStatus_ & 마스크가 0이 아니면 하나라도 겹치는 것
+  if ((dtcStatus_ & request.data[2]) != 0)
+  {
+    response.add(0x06);        // DTC 번호 (P0634) - 1 바이트
+    response.add(0x34);        // DTC 번호 (P0634) - 1 바이트
+    response.add(0x00);        // FTB (Failure Type Byte) : 고장 유형
+    response.add(dtcStatus_);  // DTC 상태 - 1 바이트
+  }
+
+  return response;
+}
+
+// 요청: 14 FF FF FF (전체)     응답 : 54
+Message DiagServer::clearDtc(const Message& request)
+{
+  if (request.size != 4)
+  {
+    return negative(request, kIncorrectLength);
+  }
+
+  // FF FF FF : 모든 DTC 의미
+  if (request.data[1] != 0xFF || request.data[2] != 0xFF || request.data[3] != 0xFF)
+  {
+    return negative(request, kRequestOutOfRange);
+  }
+  dtcStatus_ = 0;
+  hotCount_ = 0;
+  return positive(request);
 }

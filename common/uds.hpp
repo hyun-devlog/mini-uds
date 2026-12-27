@@ -30,7 +30,16 @@ constexpr : 값이 컴파일할 때 정해져야 함 - 배열 크기나 static_a
 
 참고 : https://en.cppreference.com/cpp/language/constexpr
  */
-constexpr std::uint8_t kReadData = 0x22;          // ReadDataByIdentifier
+constexpr std::uint8_t kReadData = 0x22;  // ReadDataByIdentifier
+constexpr std::uint8_t kClearDtc = 0x14;  // ClearDiagnosticInformation
+constexpr std::uint8_t kReadDtc = 0x19;   // ReadDTCInformation
+constexpr std::uint8_t kSubFunctionNotSupported = 0x12;
+
+// DTC 상태 비트 - 비트마다 뜻이 다름
+// 만약, bit 0과 bit 3이 둘 다 켜지면, 0x01 | 0x08 = 0x09
+constexpr std::uint8_t kTestFailed = 0x01;    // bit 0: 지금 고장
+constexpr std::uint8_t kConfirmedDtc = 0x08;  // bit 3: 고장이 기록됨
+
 constexpr std::uint8_t kPositiveOffset = 0x40;    // 긍정 응답 = 서비스 + 0x40
 constexpr std::uint8_t kNegativeResponse = 0x7F;  // 부정 응답 = 7F 서비스 NRC(Negative Response Code)
 
