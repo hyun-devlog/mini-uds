@@ -10,6 +10,11 @@ class DiagServer
 기본적으로 struct는 public, class는 private
 - 데이터 묶음인 Message는 struct
 - 상태를 지켜야 하는 DiagServer는 class 사용
+
+생성자를 만들지 않았는데, DiagServer ecu;가 되는 이유는?
+- 생성자를 만들지 않으면 컴파일러가 기본 생성자를 만들고, 멤버에 적어둔 초기값을 사용
+
+참고 : https://en.cppreference.com/cpp/language/data_members
 */
 {
   // 밖에서 사용
@@ -25,7 +30,15 @@ public:
 private:
   // const는 이 함수가 멤버 변수를 변경하지 않는다는 의미
   uds::Message readData(const uds::Message& request) const;
+  uds::Message readDtc(const uds::Message& request) const;
+  uds::Message clearDtc(const uds::Message& request);
 
   // temperature_는 updateTemperature()를 거쳐야만 변경됨
+  // 선언하면서 초기값을 적으면 객체를 만들 때마다 0으로 시작
+  // 초기값이 없으면 함수 안에서 만든 객체의 숫자는 정해지지 않은 값, 읽는 것 자체가 잘못된 것
+  // 실행할 때마다 달라져 찾기 어려운 버그가 됨
   std::uint16_t temperature_ = 0;
+  std::uint16_t limit_ = 800;  // 과열 기준 80.0도
+  std::uint8_t hotCount_ = 0;  // 기준을 연속으로 넘은 횟수
+  std::uint8_t dtcStatus_ = 0;
 };

@@ -73,10 +73,36 @@ void testReadData()
   expect("없는 DID", ecu.handle(bytes({ 0x22, 0x99, 0x99 })), bytes({ 0x7F, 0x22, 0x31 }));
 }
 
+void testDtc()
+{
+  DiagServer ecu;
+  const Message read = bytes({ 0x19, 0x02, 0x09 });
+  const Message none = bytes({ 0x59, 0x02, 0x09 });
+
+  ecu.updateTemperature(900);
+  ecu.updateTemperature(300);
+  expect("한 번 튄 값은 무시", ecu.handle(read), none);
+
+  for (int i = 0; i < 3; i++)
+  {
+    ecu.updateTemperature(900);
+  }
+  expect("연속 3번: 지금 고장", ecu.handle(read), bytes({ 0x59, 0x02, 0x09, 0x06, 0x34, 0x00, 0x09 }));
+
+  ecu.updateTemperature(790);
+  expect("79도: 아직 고장", ecu.handle(read), bytes({ 0x59, 0x02, 0x09, 0x06, 0x34, 0x00, 0x09 }));
+  ecu.updateTemperature(300);
+  expect("30도: 기록만 남음", ecu.handle(read), bytes({ 0x59, 0x02, 0x09, 0x06, 0x34, 0x00, 0x08 }));
+
+  expect("지우기", ecu.handle(bytes({ 0x14, 0xFF, 0xFF, 0xFF })), bytes({ 0x54 }));
+  expect("지운 뒤 없음", ecu.handle(read), none);
+}
+
 int main()
 {
   testFrame();
   testReadData();
+  testDtc();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");
   return failures == 0 ? 0 : 1;
