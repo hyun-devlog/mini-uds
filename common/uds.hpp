@@ -21,6 +21,26 @@ vector는 실행 중에 늘어나는 대신 heap을 사용
 **/
 using CanData = std::array<std::uint8_t, 8>;
 
+// constexpr : 컴파일할 때 값이 정해지는 상수 (타입 있는 상수)
+// #define과 달리 타입이 있어 실수를 컴파일러가 잡아준다.
+// #define : 타입도, 속한 namespace도 없음
+/* const vs constexpr
+const : 초기화 뒤 변경 불가능
+constexpr : 값이 컴파일할 때 정해져야 함 - 배열 크기나 static_assert에 사용 가능
+
+참고 : https://en.cppreference.com/cpp/language/constexpr
+ */
+constexpr std::uint8_t kReadData = 0x22;          // ReadDataByIdentifier
+constexpr std::uint8_t kPositiveOffset = 0x40;    // 긍정 응답 = 서비스 + 0x40
+constexpr std::uint8_t kNegativeResponse = 0x7F;  // 부정 응답 = 7F 서비스 NRC(Negative Response Code)
+
+constexpr std::uint8_t kServiceNotSupported = 0x11;
+constexpr std::uint8_t kIncorrectLength = 0x13;
+constexpr std::uint8_t kRequestOutOfRange = 0x31;
+
+constexpr std::uint16_t kDidTemperature = 0x0101;  // 0.1도 단위 - 이 프로젝트 내부에서 정한 번호
+constexpr std::uint16_t kDidVersion = 0xF195;      // ASCII 4글자 - 소프트웨어 버전용 표준 DID
+
 // UDS 메시지 하나. Single Frame에는 최대 7바이트가 들어간다.
 struct Message
 {
@@ -37,6 +57,33 @@ struct Message
       data[size] = byte;
       ++size;
     }
+  }
+
+  // 2바이트 값은 상위 바이트를 먼저 보낸다. (big-endian)
+  // ex. 253(0x00FD) 에서 add16(253)은 00을 먼저 FD를 나중에 넣음
+  void add16(std::uint16_t value)
+  {
+    // std::uint_8이나 std::uint16_t를 계산하면 C++은 먼저 int로 변경함
+    // value >> 8로 int이지만, static_cast를 사용해서 8비트에 담는 것
+    // (uint8_t)value 대신 static_cast를 사용하는 이유
+    // static_cast는 허용하는 변환이 정해져 있어서 관계없는 포인터 변환 같은 실수를 막는다.
+    // 숫자를 숫자로 바꾸는 것처럼 안전한 변환만 허락 - 컴파일 오류 발생
+    // (uint8_t)value 는 거의 무엇이든 바꿔줌 - 컴파일 됨
+    // 참고 : https://en.cppreference.com/cpp/language/implicit_conversion
+    add(static_cast<std::uint8_t>(value >> 8));
+    add(static_cast<std::uint8_t>(value & 0xFF));
+  }
+
+  // 두 바이트를 합친다. << 로 자리를 먼저 옮기고 | 로 붙임
+  // const는 이 함수가 메시지를 변경하지 않겠다는 의미
+  std::uint16_t get16(std::uint8_t index) const
+  {
+    // DID 0xF195를 예시로 든다면,
+    // data[1] = 0xF1, data[2] = 0x95
+    // data[index] << 8 : 0xF100 = 1111 0001 0000 0000
+    // | data[index+1] : 0000 0000 1001 0101 OR 연산
+    // 1111 0001 1001 0101 = 0xF195
+    return static_cast<std::uint16_t>((data[index] << 8 | data[index + 1]));
   }
 };
 

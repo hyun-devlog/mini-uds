@@ -2,6 +2,7 @@
 #include <iostream>
 
 #include "../common/uds.hpp"
+#include "../ecu/diag_server.hpp"
 
 using namespace uds;
 
@@ -41,9 +42,41 @@ void testFrame()
   check("길이 0은 무시", !unpack(CanData{}, 8));
 }
 
+void expect(const char* name, const Message& actual, const Message& wanted)
+{
+  const bool ok = actual.size == wanted.size && actual.data == wanted.data;
+  check(name, ok);
+  if (!ok)  // 실패 시 실제로 받은 바이트 16진수로 보여줌
+  {
+    std::cout << "          받은 응답:" << std::hex;  // 뒤에 나오는 숫자가 모두 16진수로 찍힘 - 다시 바뀔 때까지 유지
+    for (std::uint8_t i = 0; i < actual.size; ++i)
+    {
+      // std::uint8_t는 8비트 부호 없는 정수, 대부분의 컴파일러에서 이 이름은 unsigned char의 별명
+      // 사실상 std::uint8_t는 unsigned char 변수
+      std::cout << " " << static_cast<int>(actual.data[i]);
+    }
+    std::cout << std::dec << "\n";  // 이 이후 출력은 다시 10진수로 돌아옴
+  }
+}
+
+void testReadData()
+{
+  DiagServer ecu;
+  ecu.updateTemperature(253);
+  expect("25.3도 읽기", ecu.handle(bytes({ 0x22, 0x01, 0x01 })), bytes({ 0x62, 0x01, 0x01, 0x00, 0xFD }));
+  ecu.updateTemperature(-55);
+  // -55는 2의 보수로 바꾼 값이 0xFFC9
+  expect("-5.5도 읽기", ecu.handle(bytes({ 0x22, 0x01, 0x01 })), bytes({ 0x62, 0x01, 0x01, 0xFF, 0xC9 }));
+
+  expect("없는 서비스", ecu.handle(bytes({ 0x10, 0x03 })), bytes({ 0x7F, 0x10, 0x11 }));
+  expect("짧은 요청", ecu.handle(bytes({ 0x22, 0x01 })), bytes({ 0x7F, 0x22, 0x13 }));
+  expect("없는 DID", ecu.handle(bytes({ 0x22, 0x99, 0x99 })), bytes({ 0x7F, 0x22, 0x31 }));
+}
+
 int main()
 {
   testFrame();
+  testReadData();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");
   return failures == 0 ? 0 : 1;
