@@ -32,7 +32,7 @@ CanSocket::CanSocket(const std::string& name, std::uint16_t receiveId, int timeo
   성공하면 파일 번호(정수), 이 값을 멤버 변수 socket_에 저장
   실패하면 -1 반환
   */
-  socket_ = socket(PF_CAN, SOCK_RAW, CAN_ROW);
+  socket_ = socket(PF_CAN, SOCK_RAW, CAN_RAW);
   if (socket_ < 0)
   {
     throw std::runtime_error("CAN 소켓을 열 수 없습니다");
