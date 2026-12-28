@@ -17,12 +17,12 @@ int main(int argc, char* argv[])
     return 1;
   }
 
+  can.send(uds::kResponseId, *request);
+
   try
   {
     // vcan0(argv[1])을 열고, kRequestId 프레임만 받도록 필터를 걸기, 수신 대기 시간 : 100ms
     CanSocket can(argv[1], uds::kRequestId, 100);
-
-    CanSocket copy = can;
 
     // 진단 로직을 가진 객체
     // 소켓을 여는 데 실패하면 예외 후 catch로 넘어감
