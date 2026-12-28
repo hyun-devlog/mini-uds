@@ -17,8 +17,6 @@ int main(int argc, char* argv[])
     return 1;
   }
 
-  can.send(uds::kResponseId, *request);
-
   try
   {
     // vcan0(argv[1])을 열고, kRequestId 프레임만 받도록 필터를 걸기, 수신 대기 시간 : 100ms
