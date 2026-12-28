@@ -37,8 +37,8 @@ private:
   // 선언하면서 초기값을 적으면 객체를 만들 때마다 0으로 시작
   // 초기값이 없으면 함수 안에서 만든 객체의 숫자는 정해지지 않은 값, 읽는 것 자체가 잘못된 것
   // 실행할 때마다 달라져 찾기 어려운 버그가 됨
-  std::uint16_t temperature_ = 0;
-  std::uint16_t limit_ = 800;  // 과열 기준 80.0도
+  std::int16_t temperature_ = 0;
+  std::int16_t limit_ = 800;   // 과열 기준 80.0도
   std::uint8_t hotCount_ = 0;  // 기준을 연속으로 넘은 횟수
   std::uint8_t dtcStatus_ = 0;
 };
