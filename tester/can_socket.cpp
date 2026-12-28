@@ -50,7 +50,7 @@ CanSocket::CanSocket(const std::string& name, std::uint16_t receiveId, int timeo
   // CAN_SFF_MASK = 0x7FF (11 bit 전체) : ID가 receiveId와 완전히 같아야 함
   // CAN_EFF_FLAG, CAN_RTR_FLAG는 29 비트 확장 프레임이나 원격 요청 프레임은 can_id에 이 FLAG가 없어서 걸러짐
   // 11 bit, 일반 데이터 프레임, ID 일치하는 것만 통과
-  filter.can_mask = 0x700;
+  filter.can_mask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
 
   // 시간 제한
   timeval timeout{};
