@@ -21,6 +21,9 @@ vector는 실행 중에 늘어나는 대신 heap을 사용
 **/
 using CanData = std::array<std::uint8_t, 8>;
 
+constexpr std::uint16_t kRequestId = 0x7E0;   // 진단기 -> ECU
+constexpr std::uint16_t kResponseId = 0x7E8;  // ECU -> 진단기
+
 // constexpr : 컴파일할 때 값이 정해지는 상수 (타입 있는 상수)
 // #define과 달리 타입이 있어 실수를 컴파일러가 잡아준다.
 // #define : 타입도, 속한 namespace도 없음
