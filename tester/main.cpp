@@ -78,6 +78,8 @@ Message makeRequest(int argc, char* argv[])
     // std::logic_error의 자식
     throw std::invalid_argument("알 수 없는 명령");
   }
+
+  return request;
 }
 
 void printResponse(const Message& response)
