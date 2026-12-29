@@ -42,7 +42,7 @@ Message makeRequest(int argc, char* argv[])
   const std::string command = argv[2];
   Message request;
 
-  if (command == "temp" || command = "version")
+  if (command == "temp" || command == "version")
   {
     request.add(kReadData);
     request.add16(command == "temp" ? kDidTemperature : kDidVersion);
@@ -60,23 +60,23 @@ Message makeRequest(int argc, char* argv[])
     {
       request.add(0xFF);
     }
-    else if (command == "raw" && argc >= 4 && argc <= 10)
+  }
+  else if (command == "raw" && argc >= 4 && argc <= 10)
+  {
+    // 사용자가 입력한 16진수 바이트를 그대로 요청으로 만들어 보내기
+    // 일부러 잘못된 요청을 보낼 때, ECU가 어떤 NRC를 반환하는지 확인
+    // argv[0] : 프로그램 이름, argv[1] : CAN 장치, argv[2] : raw
+    // argv[3] ~ argv[9] : 바이트 (data는 최대 7바이트)
+    // ex. ./build/uds_tester vcan0 raw 22 01 01
+    for (int i = 3; i < argc; ++i)
     {
-      // 사용자가 입력한 16진수 바이트를 그대로 요청으로 만들어 보내기
-      // 일부러 잘못된 요청을 보낼 때, ECU가 어떤 NRC를 반환하는지 확인
-      // argv[0] : 프로그램 이름, argv[1] : CAN 장치, argv[2] : raw
-      // argv[3] ~ argv[9] : 바이트 (data는 최대 7바이트)
-      // ex. ./build/uds_tester vcan0 raw 22 01 01
-      for (int i = 3; i < argc; ++i)
-      {
-        request.add(static_cast<std::uint8_t>(std::stoi(argv[i], nullptr, 16)));
-      }
+      request.add(static_cast<std::uint8_t>(std::stoi(argv[i], nullptr, 16)));
     }
-    else
-    {
-      // std::logic_error의 자식
-      throw std::invalid_argument("알 수 없는 명령");
-    }
+  }
+  else
+  {
+    // std::logic_error의 자식
+    throw std::invalid_argument("알 수 없는 명령");
   }
 }
 
