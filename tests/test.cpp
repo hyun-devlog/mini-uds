@@ -3,6 +3,7 @@
 
 #include "../common/uds.hpp"
 #include "../ecu/diag_server.hpp"
+#include "../tester/check.hpp"
 
 using namespace uds;
 
@@ -113,12 +114,87 @@ void testWriteLimit()
   expect("온도에는 쓰기 거부", ecu.handle(bytes({ 0x2E, 0x01, 0x01, 0x00, 0x00 })), bytes({ 0x7F, 0x2E, 0x31 }));
 }
 
+// 함수를 실행해 예외가 발생하면 true
+// 어떤 함수든 받을 수 있게 타입을 비워둠. 쓸 때 컴파일러가 채움
+// template <typename 이름>은 타입을 나중에 정하는 함수를 만듦. 부를 때 넘긴 값으로 컴팡리러가 타입을 만든다.
+template <typename Function>
+// 함수를 받아, 실행했을 때 거절하는지 알려줌
+bool rejects(Function function)
+{
+  try
+  {
+    function();
+  }
+  catch (const std::exception&)
+  {
+    // 예외가 발생했으면 거절한 것
+    return true;
+  }
+  // 예외 없이 끝났으면 받아들인 것
+  return false;
+}
+
+// 사용자가 적는 값을 시험하는 함수
+void testTesterInput()
+{
+  check("온도 읽기", parseTemperature("20") == 200 && parseTemperature("-5.5") == -55);
+  check("둘째 자리는 반올림", parseTemperature("20.59") == 206);
+  bool ok = true;  // 하나라도 틀리면 false
+  for (const char* text : { "", "abc", "20abc", "20 ", "1.2.3", "0x14", "nan", "5000" })
+  {
+    ok = ok && rejects([&] { parseTemperature(text); });
+  }
+  check("잘못된 온도는 모두 거절", ok);
+
+  check("16진수 읽기", parseHexByte("22") == 0x22 && parseHexByte("ff") == 0xFF);
+  ok = true;
+  // 잘못된 글자 모아 하나씩 검사
+  for (const char* text : { "", "22zz", "1FF", "-1", "0x22" })
+  {
+    // 모두 거절되어야 true가 유지
+    // [&] { parseHexByte(text); } : 람다
+    // [&text] 는 바깥의 변수(여기서는 text)를 참조로 사용하겠다는 의미
+    ok = ok && rejects([&text] { parseHexByte(text); });
+  }
+  // 모두 거절되었는지 확인
+  check("잘못된 16진수는 모두 거절", ok);
+
+  // 소문자와 대문자를 모두 읽는지 확인
+  // []는 사용하지 않겠다는 의미
+  check("값의 개수", !rejects([] { checkValueCount("temp", 0); }) && !rejects([] { checkValueCount("raw", 7); }) &&
+                         rejects([] { checkValueCount("temp", 1); }) &&
+                         rejects([] { checkValueCount("set-limit", 0); }) &&
+                         rejects([] { checkValueCount("raw", 8); }));
+}
+
+// ECU의 응답을 시험하는 함수
+void testTesterResponse()
+{
+  // 온도를 읽는 요청
+  const Message temp = bytes({ 0x22, 0x01, 0x01 });
+  // 응답 하나가 거절되는지 알려주는 짧은 함수 생성
+  // 온도 요청과 짝이 맞는지 확인하고 예외가 발생하면 true
+  // [&]() : [&]는 람다 안에서 쓰는 바깥 변수를 전부 참조로 가져온다. / ()는 이 람다가 받는 매개변수 목록
+  const auto bad = [&](const Message& response) { return rejects([&] { checkResponse(temp, response); }); };
+
+  check("맞는 응답", !bad(bytes({ 0x62, 0x01, 0x01, 0x00, 0xFD })));
+  check("맞는 거절 응답", !bad(bytes({ 0x7F, 0x22, 0x31 })));
+  check("온도가 빠진 응답", bad(bytes({ 0x62, 0x01, 0x01 })));
+  check("다른 DID의 응답", bad(bytes({ 0x62, 0x01, 0x02, 0x00, 0xFD })));
+  check("다른 서비스의 응답", bad(bytes({ 0x54 })));
+  check("다른 요청의 거절", bad(bytes({ 0x7F, 0x19, 0x12 })));
+  check("고장 응답이 잘림",
+        rejects([] { checkResponse(bytes({ 0x19, 0x02, 0x09 }), bytes({ 0x59, 0x02, 0x09, 0x06 })); }));
+}
+
 int main()
 {
   testFrame();
   testReadData();
   testDtc();
   testWriteLimit();
+  testTesterInput();
+  testTesterResponse();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");
   return failures == 0 ? 0 : 1;
