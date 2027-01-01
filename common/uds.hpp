@@ -51,6 +51,8 @@ constexpr std::uint8_t kIncorrectLength = 0x13;
 constexpr std::uint8_t kRequestOutOfRange = 0x31;
 
 constexpr std::uint16_t kDidTemperature = 0x0101;  // 0.1도 단위 - 이 프로젝트 내부에서 정한 번호
+constexpr std::uint16_t kDidLimit = 0x0102;        // 과열 기준, 0.1도 단위
+constexpr std::uint8_t kWriteData = 0x2E;          // WriteDataByIdentifier
 constexpr std::uint16_t kDidVersion = 0xF195;      // ASCII 4글자 - 소프트웨어 버전용 표준 DID
 
 // UDS 메시지 하나. Single Frame에는 최대 7바이트가 들어간다.
