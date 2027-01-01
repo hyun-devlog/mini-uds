@@ -30,6 +30,7 @@ public:
 private:
   // const는 이 함수가 멤버 변수를 변경하지 않는다는 의미
   uds::Message readData(const uds::Message& request) const;
+  uds::Message writeData(const uds::Message& request);  // 기준값을 바꾸는 함수라서 const가 없음
   uds::Message readDtc(const uds::Message& request) const;
   uds::Message clearDtc(const uds::Message& request);
 

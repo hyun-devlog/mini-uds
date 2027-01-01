@@ -13,6 +13,7 @@ void printUsage()
 {
   std::cout << "사용법: uds_tester <can0|vcan0> <명령>\n"
                "   temp | version | dtc | clear\n"
+               "   set-limit <도>   과열 기준 바꾸기\n"
                "   raw <hex...>    예: raw 22 01 01\n";
 }
 
@@ -60,6 +61,29 @@ Message makeRequest(int argc, char* argv[])
     {
       request.add(0xFF);
     }
+  }
+  else if (command == "set-limit" && argc == 4)
+  // ./build/uds_tester vcan0 set-limit 20
+  // argv[0] : 프로그램, argv[1] : vcan0, argv[2] : set-limit. argv[3] : 20
+  {
+    // stod : 문자열 -> double 변환
+    // stod는 숫자로 읽을 수 없는 문자열이면 std::invalid_argument를 던짐
+    // stod는 너무 큰 값이어도 std::out_of_range를 던짐
+    // invalid_argument, out_of_range 모두 logic_error의 자식
+    // 20abc이면 stod는 에러 없이 20만 읽음
+    const double tenths = std::stod(argv[3]) * 10.0;
+    if (!(tenths >= -32768.0 && tenths <= 32767.0))
+    // int16_t가 표현하는 범위 밖에 있으면 예외 던짐
+    // if (tenths < -32768.0 || tenths > 32767.0)로 쓰면 NaN은 두 비교가 모두 거짓이므로 if를 통과하게 됨
+    // 위의 if (!(tenths...))는 NaN이 if를 통과하지 못함, NaN은 모든 비교(<, >, <=, >=)가 거짓
+    {
+      throw std::invalid_argument("온도 범위 초과");
+    }
+    // add : 1바이트 매세지 넣기
+    request.add(kWriteData);
+    // add16 : 2바이트 메시지 넣기
+    request.add16(kDidLimit);
+    request.add16(static_cast<std::uint16_t>(static_cast<std::int16_t>(tenths)));
   }
   else if (command == "raw" && argc >= 4 && argc <= 10)
   {

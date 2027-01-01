@@ -73,6 +73,8 @@ Message DiagServer::handle(const Message& request)
     // switch의 case에는 이런 상수만 사용 가능
     case kReadData:
       return readData(request);
+    case kWriteData:
+      return writeData(request);
     case kReadDtc:
       return readDtc(request);
     case kClearDtc:
@@ -110,6 +112,44 @@ Message DiagServer::readData(const Message& request) const
     default:  // 없는 DID는 0x31(범위를 벗어난 요청)
       return negative(request, kRequestOutOfRange);
   }
+}
+
+// 요청 : 2E DID(2) 값(2)   응답 : 6E DID(2)
+Message DiagServer::writeData(const Message& request)
+{
+  if (request.size < 4)
+  // 서비스(1) + DID(2) + 값(최소 1 바이트) : 최소 4 바이트가 되어야 함
+  {
+    return negative(request, kIncorrectLength);
+  }
+  if (request.get16(1) != kDidLimit)
+  // get16(1)은 data[1], data[2]를 읽음 - 위에서 4 보다 작은지 확인한 이유
+  // DID가 0x0102(과열 기준) 아니면 0x31(범위 오류)
+  {
+    return negative(request, kRequestOutOfRange);
+  }
+  if (request.size != 5)
+  // 요청 형식 : 2E DID(2) 값(2) : 총 5 바이트
+  // 과열 기준은 0.1도 단위의 16 비트 값 : 값 자리가 정확히 2 바이트이어야 함
+  {
+    return negative(request, kIncorrectLength);
+  }
+
+  const auto newLimit = static_cast<std::int16_t>(request.get16(3));
+  // request.get16()이 부호 없는 16 비트를 돌려줌
+  // 음수 온도를 표현하려면 부호 있는 값으로 변경해야 함
+  if (newLimit < -400 || newLimit > 1250)  // -40.0 ~ 125.0 도
+  // 0.1도 단위이므로, -40.0 ~ 125.0 도만 허용
+  // 200도 (2000 = 0x07D0)를 허용하면 과열 진단이 사실상 꺼짐
+  {
+    return negative(request, kRequestOutOfRange);
+  }
+  // 모든 검사를 통과한 뒤에만 값을 변경함
+  limit_ = newLimit;
+
+  Message response = positive(request);
+  response.add16(kDidLimit);
+  return response;
 }
 
 // 요청: 19 02 마스크       응답: 59 02 지원비트 [DTC(2) FTB(1) 상태(1)]

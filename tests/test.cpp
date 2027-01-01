@@ -98,11 +98,27 @@ void testDtc()
   expect("지운 뒤 없음", ecu.handle(read), none);
 }
 
+void testWriteLimit()
+{
+  DiagServer ecu;
+  expect("기준을 20.0도로", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 })), bytes({ 0x6E, 0x01, 0x02 }));
+  for (int i = 0; i < 3; ++i)
+  {
+    ecu.updateTemperature(300);
+  }
+  expect("30도도 이제 고장", ecu.handle(bytes({ 0x19, 0x02, 0x09 })),
+         bytes({ 0x59, 0x02, 0x09, 0x06, 0x34, 0x00, 0x09 }));
+
+  expect("200도는 거부", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x07, 0xD0 })), bytes({ 0x7F, 0x2E, 0x31 }));
+  expect("온도에는 쓰기 거부", ecu.handle(bytes({ 0x2E, 0x01, 0x01, 0x00, 0x00 })), bytes({ 0x7F, 0x2E, 0x31 }));
+}
+
 int main()
 {
   testFrame();
   testReadData();
   testDtc();
+  testWriteLimit();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");
   return failures == 0 ? 0 : 1;
