@@ -83,7 +83,7 @@ Message makeRequest(int argc, char* argv[])
     request.add(kWriteData);
     // add16 : 2바이트 메시지 넣기
     request.add16(kDidLimit);
-    request.add16(static_cast<std::uin16_t>(static_cast<std::int16_t>(tenths)));
+    request.add16(static_cast<std::uint16_t>(static_cast<std::int16_t>(tenths)));
   }
   else if (command == "raw" && argc >= 4 && argc <= 10)
   {
