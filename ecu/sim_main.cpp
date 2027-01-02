@@ -11,7 +11,7 @@
 void sendVin(CanSocket& can)
 {
   // 실제 차 번호가 아닌 가짜 사용
-  const std::string vin == "MINIUDS0000000001";
+  const std::string vin = "MINIUDS0000000001";
 
   // 긍정 응답 0x62와 DID F190으로 시작하는 메시지 만들기
   uds::LongMessage message = { 0x62, 0xF1, 0x90 };
