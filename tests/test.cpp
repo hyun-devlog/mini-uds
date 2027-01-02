@@ -1,6 +1,7 @@
 #include <initializer_list>
 #include <iostream>
 
+#include "../common/isotp.hpp"
 #include "../common/uds.hpp"
 #include "../ecu/diag_server.hpp"
 #include "../tester/check.hpp"
@@ -209,8 +210,61 @@ void testSessionTimeout()
   expect("5초 뒤에는 쓰기 거부", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 })), bytes({ 0x7F, 0x2E, 0x7F }));
 }
 
+// 프레임을 모두 넣어 합치는 도우미
+// state는 참조(&)라서 바뀐 값이 부른 쪽에도 보임
+LongMessage join(const std::vector<CanData>& frames, Joiner::State& state)
+{
+  // 받은 프레임을 이어 붙일 객체 만들기
+  Joiner joiner;
+  // 목록의 프레임을 처음부터 하나씩 꺼내기
+  for (const CanData& frame : frames)
+  {
+    // 넣을 때마다 상태를 갱신, 마지막 값이 최종 결과
+    state = joiner.add(frame);
+  }
+  // 합쳐진 메시지 돌려주기
+  return joiner.message();
+}
+
+// 긴 메시지를 시험하는 함수
+void testLongMessage()
+{
+  // LongMessage(7)은 0이 7개 든 메시지
+  // 한 프레임에 들어가는 가장 긴 길이
+  check("7바이트는 한 프레임", split(LongMessage(7)).size() == 1);
+  check("8바이트는 두 프레임", split(LongMessage(8)).size() == 2);
+
+  LongMessage message;
+  for (int i = 0; i < 200; ++i)
+  {
+    // 값을 모두 다르게 넣어야 순서가 바뀐 것을 찾을 수 있음
+    message.push_back(static_cast<std::uint8_t>(i));
+  }
+
+  // 200 바이트를 프레임으로 나누기
+  auto frames = split(message);
+  // 200은 0x0C8, 위쪽이 0이라 첫 칸은 0x10, 둘째 칸이 200
+  // frames[0][0] : 첫번째 프레임의 첫 바이트 꺼내기
+  check("첫 프레밍에 전체 길이", frames[0][0] == 0x10 && frames[0][1] == 200);
+
+  // 상태를 담을 변수를 만들기
+  auto state = Joiner::State::Waiting;
+  // 다시 합친 메시지가 처음 메시지와 같은지 비교
+  const bool same = join(frames, state) == message;
+  // 내용과 상태가 완성이어야 통과
+  check("200바이트 나누고 합치기", same && state == Joiner::State::Done);
+
+  // 처음에서 세 번째 프레임을 지워, 통신 중에 잃어버린 상황 만들기
+  frames.erase(frames.begin() + 2);  // 가운데 프레임 잃어버림
+  // 빠진 목록 합치기
+  join(frames, state);
+  // 번호가 건너뛰었으므로 실패
+  check("프레임이 빠지면 실패", state == Joiner::State::Failed);
+}
+
 int main()
 {
+  testLongMessage();
   testFrame();
   testReadData();
   testDtc();

@@ -56,6 +56,7 @@ constexpr std::uint8_t kWriteData = 0x2E;          // WriteDataByIdentifier
 constexpr std::uint8_t kSessionControl = 0x10;     // DiagnosticSessionControl
 constexpr std::uint8_t kNotInThisSession = 0x7F;   // NRC : 지금 세션에서는 안 됨
 constexpr std::uint16_t kDidVersion = 0xF195;      // ASCII 4글자 - 소프트웨어 버전용 표준 DID
+constexpr std::uint16_t kDidVin = 0xF190;          // 차대번호(차마다 1개뿐인 번호) 17글자 - VIN을 읽는 표준 DID
 
 // UDS 메시지 하나. Single Frame에는 최대 7바이트가 들어간다.
 struct Message
