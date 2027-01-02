@@ -73,42 +73,10 @@ Message DiagServer::handle(const Message& request)
 {
   // 어떤 요청이든 오면 진단기가 살아 있다는 뜻이므로 시간을 처음부터 다시 센다
   idleCount_ = 0;
-
-  // 서비스 번호 꺼내기
-  const std::uint8_t service = request.data[0];
-  // 두번째 바이트가 하위 기능인 서비스만 고르기
-  // 0x22는 두번째가 DID라서 해당 안됨
-  const bool hasSubFunction = service == kSessionControl || service == kReadDtc || service == kTesterPresent;
-  // 하위 기능이 없거나 바이트가 모자라면 처리
-  if (!hasSubFunction || request.size < 2)
-  {
-    // 길이가 틀린 요청은 안쪽 함수가 NRC 0x13으로 거절
-    return process(request);
-  }
-
-  // request 복사본
-  Message plain = request;
-  // 맨 위 비트만 남기기, 0인지 아닌지 확인
-  const bool quiet = (request.data[1] & kNoResponseBit) != 0;
-  // 나머지 7비트만 남기기. 안쪽 함수는 이 비트가 있었는지 몰라도 괜찮음
-  plain.data[1] = request.data[1] & 0x7F;
-
-  const Message response = process(plain);
-  // 생략하는 것은 긍정 응답 뿐일때
-  if (quiet && response.data[0] != kNegativeResponse)
-  {
-    // 크기가 0인 빈 메시지를 답하지 않는 것으로 약속
-    return {};
-  }
-  return response;
-}
-
-Message DiagServer::process(const Message& request)
-{
+  // 요청의 첫 바이트가 서비스 번호
+  // handle은 이 번호를 보고 담당 함수를 고른다.
   switch (request.data[0])
   {
-    case kTesterPresent:
-      return testerPresent(request);
     // 서비스 번호가 0x10 이면
     case kSessionControl:
       // 세션 변경 함수의 응답 그대로 돌려주기
@@ -286,29 +254,5 @@ Message DiagServer::changeSession(const Message& request)
   // 오래 걸릴 때의 최대 시간. 500 x 10 ms = 5초이고 01 F4로 들어감
   response.add16(500);  // P2*: 10 ms 단위라서 5초
   // 완성한 50세션 00 32 01 F4 돌려주기
-  return response;
-}
-
-// 요청: 3E 00    응답: 7E 00
-Message DiagServer::testerPresent(const Message& request) const
-{
-  // 서비스 번호와 하위 기능, 총 2바이트
-  if (request.size != 2)
-  {
-    // 3E만 오면 7F 3E 13
-    return negative(request, kIncorrectLength);
-  }
-
-  // 비트를 때어냈으므로 00만 가능
-  if (request.data[1] != 0x00)
-  {
-    // 3E 81도 비트를 때면, 01이라 여기서 거절됨
-    return negative(request, kSubFunctionNotSupported);
-  }
-  // 0x3E + 0x40 = 0x7E로 시작하는 응답 만들기
-  Message response = positive(request);
-  // 하위 기능 넣기, 비트는 제외
-  response.add(0x00);
-  // 7E 00 돌려주기
   return response;
 }

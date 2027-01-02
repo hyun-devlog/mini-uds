@@ -39,11 +39,7 @@ int main()
     // HAL_Delay는 멈춰 있으면 그 사이세 온 요청 처리 못함
     // 지금 구조에서는 반복문이 쉬지 않고 돌면서 측정할 때인지 요청이 왔는지 계속 확인 - 두 일이 서로를 막지 않음
     {
-      const uds::Message response = server.handle(*request);
-      if (response.size > 0)
-      {
-        canSend(response);
-      }
+      canSend(server.handle(*request));
     }
   }
 }
