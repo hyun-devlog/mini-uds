@@ -1,6 +1,6 @@
 // 17글자 차대번호(VIN)를 여러 프레임으로 받아 합치기
 #include <cstdio>
-#include <exceptoin>
+#include <exception>
 #include <iostream>
 #include <string>
 
