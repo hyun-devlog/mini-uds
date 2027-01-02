@@ -113,6 +113,8 @@ Message DiagServer::process(const Message& request)
     case kSessionControl:
       // 세션 변경 함수의 응답 그대로 돌려주기
       return changeSession(request);
+    case kEcuReset:
+      return ecuReset(request);
     // kReadData, kServiceNotSupported는 모두 uds 네임스페이스 내부에 있음
     // kReadData는 constexpr로 컴파일 시 값이 정해지는 상수
     // switch의 case에는 이런 상수만 사용 가능
@@ -310,5 +312,37 @@ Message DiagServer::testerPresent(const Message& request) const
   // 하위 기능 넣기, 비트는 제외
   response.add(0x00);
   // 7E 00 돌려주기
+  return response;
+}
+
+// 요청: 11 01    응답: 51 01
+// 실제 리셋은 응답을 보낸 뒤 바깥에서 한다
+Message DiagServer::ecuReset(const Message& request)
+{
+  // 기본 세션은 허용하지 않음
+  // 실수로 ecu가 꺼지는 것 막기
+  if (!extended_)
+  {
+    // 7F 11 7F
+    return negative(request, kNotInThisSession);
+  }
+  // 서비스 번호와 하위 기능, 모두 2바이트여야 함
+  if (request.size != 2)
+  {
+    return negative(request, kIncorrectLength);
+  }
+  // 01은 hard reset, 이것만 지원
+  if (request.data[1] != 0x01)
+  {
+    // 나머지는 없는 하위 기능
+    return negative(request, kSubFunctionNotSupported);
+  }
+  // 다시 시작해달라는 표시만
+  resetRequested_ = true;
+
+  // 0x51
+  Message response = positive(request);
+  // 어떤 리셋인지, 지금은 0x01만 지원
+  response.add(0x01);
   return response;
 }

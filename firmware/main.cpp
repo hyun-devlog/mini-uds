@@ -44,6 +44,12 @@ int main()
       {
         canSend(response);
       }
+      // 응답을 송신 칸에 넣은 다음 확인
+      if (server.resetRequested())
+      {
+        // 전송이 끝나기 기다렸다가 다시 시작
+        resetAfterSend();
+      }
     }
   }
 }

@@ -15,3 +15,4 @@ std::uint32_t millis();                     // 부팅 후 지난 시간을 밀�
 std::int16_t readTemperature();             // 0.1도 단위
 std::optional<uds::Message> canReceive();   // 요청이 없으면 빈 값, 들어온 요청이 있으면 Message, 없으면 빈 값 돌려줌
 void canSend(const uds::Message& message);  // 응답 메시지 CAN으로 보내기
+void resetAfterSend();                      // 보내던 프레임이 나간 뒤 보드 다시 시작

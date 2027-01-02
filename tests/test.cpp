@@ -343,6 +343,35 @@ void testTesterPresent()
   expect("신호가 없으면 세션 종료", ecu.handle(write), bytes({ 0x7F, 0x2E, 0x7F }));
 }
 
+void testEcuReset()
+{
+  DiagServer ecu;
+  // 기본 세션에서는 거절해야 한다.
+  expect("기본 세션에서는 리셋 거절", ecu.handle(bytes({ 0x11, 0x01 })), bytes({ 0x7F, 0x11, 0x7F }));
+  // 확장 세션을 연다.
+  ecu.handle(bytes({ 0x10, 0x03 }));
+  // 지원하지 않는 리셋 종류다.
+  expect("11 05는 거절", ecu.handle(bytes({ 0x11, 0x05 })), bytes({ 0x7F, 0x11, 0x12 }));
+  // 하위 기능이 빠진 요청이다.
+  expect("짧은 11", ecu.handle(bytes({ 0x11 })), bytes({ 0x7F, 0x11, 0x13 }));
+  // 거절만 했으므로 표시가 꺼져 있어야 한다.
+  check("거절하면 표시 없음", !ecu.resetRequested());
+
+  // 세 번 연속 과열로 고장을 만든다.
+  for (int i = 0; i < 3; ++i)
+  {
+    ecu.updateTemperature(900);
+  }
+  expect("11 01에 먼저 답하기", ecu.handle(bytes({ 0x11, 0x01 })), bytes({ 0x51, 0x01 }));
+  check("리셋 표시가 켜짐", ecu.resetRequested());
+
+  ecu = DiagServer();
+  // 다시 시작한 뒤에는 기본 세션이라 쓰기가 거절된다.
+  expect("기본 세션으로 돌아감", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 })), bytes({ 0x7F, 0x2E, 0x7F }));
+  // RAM에만 있던 고장 기록도 사라진다.
+  expect("고장 기록이 사라짐", ecu.handle(bytes({ 0x19, 0x02, 0x09 })), bytes({ 0x59, 0x02, 0x09 }));
+}
+
 int main()
 {
   testLongMessage();
@@ -354,6 +383,7 @@ int main()
   testTesterInput();
   testTesterResponse();
   testSessionTimeout();
+  testEcuReset();
   testTesterPresent();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");

@@ -83,6 +83,12 @@ int main(int argc, char* argv[])
       */
       if (const auto request = can.receive())
       {
+        can.send(uds::kResponseId, server.handle(*request));
+        if (server.resetRequested())
+        {
+          server = DiagServer();
+          std::cout << "ECU 다시 시작" << std::endl;
+        }
         // VIN 요청인지 3가지 모두 확인
         // 먼저 길이가 3인지 확인
         // 서비스가 0x22인지 확인
