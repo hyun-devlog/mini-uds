@@ -66,6 +66,12 @@ public:
   // 리눅스의 CAN 소켓은 기본 설정이면 클래식 CAN 프레임만 받음
   std::optional<uds::Message> receive();
 
+  // 8 바이트를 해석하지 않고 그대로 주고받기, 긴 메시지에 쓰기
+  // 8 바이트를 그대로 보내주는 함수, 기존 send()는 길이를 붙이지만 이것은 붙이지 않음
+  void sendFrame(std::uint16_t id, const uds::CanData& data);
+  // 8 바이트를 그대로 받는 함수, 시간이 지나면 빈 값을 돌려줌
+  std::optional<uds::CanData> receiveFrame();
+
 private:
   // 리눅스가 준 소켓 번호 저장
   // -1은 아직 열리지 않음을 의미

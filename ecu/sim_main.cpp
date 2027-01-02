@@ -1,8 +1,47 @@
 #include <exception>
 #include <iostream>
+#include <string>
 
+#include "../common/isotp.hpp"
 #include "../tester/can_socket.hpp"
 #include "diag_server.hpp"
+
+// VIN 응답을 나누어 보내는 함수
+// 소켓은 복사할 수 없으므로 참조로 받음
+void sendVin(CanSocket& can)
+{
+  // 실제 차 번호가 아닌 가짜 사용
+  const std::string vin = "MINIUDS0000000001";
+
+  // 긍정 응답 0x62와 DID F190으로 시작하는 메시지 만들기
+  uds::LongMessage message = { 0x62, 0xF1, 0x90 };
+  // 글자 17개 뒤에 붙임, 모두 20바이트가 됨
+  message.insert(message.end(), vin.begin(), vin.end());
+
+  // 20바이트를 프레임 3개로 나눔
+  const auto frames = uds::split(message);
+  // 첫 프레임만 먼저 보냄
+  can.sendFrame(uds::kResponseId, frames[0]);
+
+  // 진단기가 계속 보내도 된다는 답을 할 때까지 기다림
+  // 상대가 보내는 Flow Control 기다림
+  const auto flow = can.receiveFrame();
+  // 오지 않았거나, 0x30(계속) 00(묶음 제한 없음) 00(간격 없음)이 아니라면 실패
+  if (!flow || (*flow)[0] != 0x30 || (*flow)[1] != 0 || (*flow)[2] != 0)
+  {
+    // 왜 멈췄는지 알림
+    std::cout << "Flow Control을 받지 못해 전송을 멈춤" << std::endl;
+    // 나머지를 보내지 않고 끝냄
+    return;
+  }
+
+  // 첫 프레임은 보냈으므로 1번부터 끝까지 반복
+  for (std::size_t i = 1; i < frames.size(); ++i)
+  {
+    // 나머지 프레임을 응답 ID 0x7E8로 차례대로 보냄
+    can.sendFrame(uds::kResponseId, frames[i]);
+  }
+}
 
 // 가상 CAN 버스(vcan0)에서 요청을 기다리다가, 요청이 오면 응답을 돌려주는 가짜 ECU
 int main(int argc, char* argv[])
@@ -44,8 +83,25 @@ int main(int argc, char* argv[])
       */
       if (const auto request = can.receive())
       {
-        // `*request`로 메시지를 꺼내 server.handle에 넘기고, 만들어진 응답을 0x7E8(kResponseId)로 보냄
-        can.send(uds::kResponseId, server.handle(*request));
+        // VIN 요청인지 3가지 모두 확인
+        // 먼저 길이가 3인지 확인
+        // 서비스가 0x22인지 확인
+        // DID가 0xF190인지 확인
+        const bool wantsVin =
+            request->size == 3 && request->data[0] == uds::kReadData && request->get16(1) == uds::kDidVin;
+
+        // VIN 요청이라면
+        if (wantsVin)
+        {
+          // 여러 프레임으로 나누기
+          sendVin(can);
+        }
+        else
+        {
+          // 그 밖의 요청
+          // 전처럼 DiagServer가 만든 짧은 응답을 보내기
+          can.send(uds::kResponseId, server.handle(*request));
+        }
       }
     }
   }

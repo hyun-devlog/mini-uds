@@ -154,3 +154,51 @@ std::optional<uds::Message> CanSocket::receive()
   // 그 결과 그대로 std::nullop를 돌려줌
   return uds::unpack(data, frame.can_dlc);
 }
+
+// 프레임 하나를 보내는 함수
+void CanSocket::sendFrame(std::uint16_t id, const uds::CanData& data)
+{
+  // Linux의 CAN 프레임 구조체를 모두 0으로 만든다
+  // <linux/can.h>에 Linux가 미리 정해 둔 구조체
+  can_frame frame{};
+  // 보낼 CAN ID 넣기
+  frame.can_id = id;
+  // 데이터 길이는 항상 8
+  frame.can_dlc = 8;
+  // 우리 배열의 8바이트를 Linux 구조체로 복사
+  std::copy(data.begin(), data.end(), frame.data);
+
+  // write는 보낸 바이트 수를 돌려줌
+  // 프레임 전체 크기와 다르면 실패
+  if (write(socket_, &frame, sizeof(frame)) != static_cast<ssize_t>(sizeof(frame)))
+  {
+    // 실패를 예외로 알린다
+    // main의 catch가 받음
+    throw std::runtime_error("CAN 송신에 실패했습니다");
+  }
+}
+
+// 프레임 하나를 받는 함수
+std::optional<uds::CanData> CanSocket::receiveFrame()
+{
+  // 받은 내용을 담을 구조체
+  can_frame frame{};
+  // 프레임 하나를 읽기
+  // 시간이 지났거나 크기가 다르면 실패
+  // 데이터가 8바이트가 아닌 프레임도 안 받음
+  if (read(socket_, &frame, sizeof(frame)) != static_cast<ssize_t>(sizeof(frame)) || frame.can_dlc != 8)
+  {
+    // 부른 쪽이 받지 못한 것을 알 수 있게 빈 값 돌려주기
+    // 시간 초과이거나 8 바이트가 아님
+    return std::nullopt;
+  }
+
+  // 돌려줄 8칸 배열을 만들기
+  uds::CanData data{};
+  // Linux 구조체의 8바이트를 우리 배열로 복사
+  // frame.data는 Linux가 정한 8칸 짜리 C 배열
+  // C 배열의 이름만 쓰면 첫 칸의 주소, frame.data + 8은 그 주소에서 8칸 뒤, 마지막 칸 바로 다음 자리 가리킴
+  std::copy(frame.data, frame.data + 8, data.begin());
+  // 받은 데이터 돌려주기
+  return data;
+}
