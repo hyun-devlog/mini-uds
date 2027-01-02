@@ -1,5 +1,7 @@
 #include "diag_server.hpp"
 
+#include <algorithm>
+
 using namespace uds;  // uds 네임 스페이스 사용
 
 // 이름 없는 namespace는 이 파일 내부에서만 보임
@@ -43,7 +45,13 @@ void DiagServer::updateTemperature(std::int16_t temperature)
   {
     // 5초가 지나면 진단기가 사라진 것으로 보고 기본 세션으로 돌아감
     extended_ = false;
+    // 세션이 끝났으므로 점검도 멈춤
+    stopCheck();
   }
+
+  // 점검 중이면 이번 온도를 반영
+  // 한 번에 아주 조금만 일하므로 다른 요청이 늦어지지 않음
+  checkSample(temperature);
 
   if (temperature > limit_)
   {
@@ -113,6 +121,8 @@ Message DiagServer::process(const Message& request)
     case kSessionControl:
       // 세션 변경 함수의 응답 그대로 돌려주기
       return changeSession(request);
+    case kRoutineControl:
+      return routine(request);
     case kEcuReset:
       return ecuReset(request);
     // kReadData, kServiceNotSupported는 모두 uds 네임스페이스 내부에 있음
@@ -279,6 +289,9 @@ Message DiagServer::changeSession(const Message& request)
   // 03이면 true, 01이면 false가 된다.
   extended_ = (session == 0x03);
 
+  // 세션 세로 시작하면 진행 중이던 점검을 멈춤
+  stopCheck();
+
   // 0x10에 0x40을 더한 0x50으로 시작하는 응답 만들기
   Message response = positive(request);
   // 어떤 세션으로 바뀌었는지 다시 적어줌
@@ -344,5 +357,127 @@ Message DiagServer::ecuReset(const Message& request)
   Message response = positive(request);
   // 어떤 리셋인지, 지금은 0x01만 지원
   response.add(0x01);
+  return response;
+}
+
+// 온도 하나를 보고 필요하면 결과 정하기
+void DiagServer::checkSample(std::int16_t temperature)
+{
+  // 점검 중이 아니면 할 일이 없음
+  if (checkState_ != CheckState::Running)
+  {
+    return;
+  }
+
+  // 더 작은 값이면 변경
+  lowest_ = std::min(lowest_, temperature);
+  // 더 큰 값이면 변경
+  highest_ = std::max(highest_, temperature);
+  // 하나를 줄이고, 아직 더 봐야하는 지 확인
+  if (--samplesLeft_ > 0)
+  {
+    // 다음 온도 기다리기
+    return;
+  }
+
+  // 열 개를 모두 봄
+  // 가장 작은 값과 가장 큰 값만 봐도 모두 범위 안인지 확인 가능
+  const bool inRange = lowest_ >= -400 && highest_ <= 1250;
+  // 뺄셈은 int로 계산되어 넘치지 않는다. 결과를 int16_t에 다시 담지 않음
+  const bool steady = highest_ - lowest_ <= 50;
+  // 둘 다 맞아야 통과
+  checkPassed_ = inRange && steady;
+  // 결과 확인
+  checkState_ = CheckState::Done;
+}
+
+// 진행 중일 때만 멈춤
+// 점검이 끝나기 전에 중단됐을 때 점검한 적 없음으로 되돌리는 코드
+void DiagServer::stopCheck()
+{
+  // 진행 중인지 확인
+  if (checkState_ == CheckState::Running)
+  {
+    // 결과가 없으므로 실행한 적 없는 상태로 되돌림
+    checkState_ = CheckState::Never;
+  }
+}
+
+// 요청: 31 하위 기능(1) 루틴 번호(2)     응답: 71 하위 기능(1) 루틴 번호(2) [결과(1)]
+// 세션 -> 길이 -> 하위 기능 -> 루틴 번호 -> 상태 순서 로 확인
+Message DiagServer::routine(const Message& request)
+{
+  // 기본 세션에서는 쓸 수 없음
+  if (!extended_)
+  {
+    return negative(request, kNotInThisSession);
+  }
+
+  // 4 바이트인지 확인
+  if (request.size != 4)
+  {
+    return negative(request, kIncorrectLength);
+  }
+
+  // 하위 기능 꺼내기
+  const std::uint8_t action = request.data[1];
+  // 01 시작, 02 중지, 03 결과
+  if (action < 0x01 || action > 0x03)
+  {
+    return negative(request, kSubFunctionNotSupported);
+  }
+
+  // 이 프로젝트의 ECU는 루틴이 1개
+  if (request.get16(2) != kSensorCheck)
+  {
+    return negative(request, kRequestOutOfRange);
+  }
+
+  // 긍정 응답
+  Message response = positive(request);
+  response.add(action);          // 하위 기능
+  response.add16(kSensorCheck);  // 루틴 번호 적기
+
+  const bool running = checkState_ == CheckState::Running;  // 여러번 쓸 조건에 이름 붙이기
+
+  // 시작 요청이라면
+  if (action == 0x01)
+  {
+    // 실행 중일 때
+    if (running)
+    {
+      return negative(request, kConditionsNotCorrect);
+    }
+    checkState_ = CheckState::Running;
+    samplesLeft_ = 10;  // 온도 10개, 곧 1초동안 봄
+    lowest_ = std::numeric_limits<std::int16_t>::max();
+    highest_ = std::numeric_limits<std::int16_t>::min();
+    return response;
+  }
+
+  // 중지 요청
+  if (action == 0x02)
+  {
+    // 멈출 것이 없다면
+    if (!running)
+    {
+      // 순서 틀렸다고 거절
+      return negative(request, kSequenceError);
+    }
+    // 점검 멈춤
+    stopCheck();
+    return response;
+  }
+
+  // 결과 요청
+  // 시작한 적이 없다면
+  if (checkState_ == CheckState::Never)
+  {
+    return negative(request, kSequenceError);
+  }
+
+  // 진행 중이면 02, 통과면 00, 실패면 01
+  response.add(running ? kCheckRunning : checkPassed_ ? kCheckPassed : kCheckFailed);
+  // 71 03 02 01 결과 돌려주기
   return response;
 }
