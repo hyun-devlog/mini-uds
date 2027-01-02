@@ -4,6 +4,7 @@
 #include "../common/isotp.hpp"
 #include "../common/uds.hpp"
 #include "../ecu/diag_server.hpp"
+#include "../ecu/dtc_status.hpp"
 #include "../tester/check.hpp"
 
 using namespace uds;
@@ -262,6 +263,44 @@ void testLongMessage()
   check("프레임이 빠지면 실패", state == Joiner::State::Failed);
 }
 
+// 상태 바이트의 규칙을 시험하는 함수
+void testDtcStatus()
+{
+  // 한 주기만 고장 나는 경우를 시험할 객체
+  DtcStatus once;
+  // 만들자마자 0x50
+  check("처음에는 검사 점 0x50", once.value() == 0x50);
+  // 고장을 한 번 알림
+  once.report(true);
+  // 0x27에는 확정 비트(0x08)가 없음
+  check("한 주기 고장은 의심만", once.value() == 0x27);
+  // 다음 주기로 넘어가기
+  once.startCycle();
+  // 이번에는 정상
+  once.report(false);
+  // 한 번 더 넘어가야 정상이었던 주기가 평가
+  once.startCycle();
+  // 의심 비트만 골라 꺼졌는지 확인
+  check("한 주기 내내 정상이면 의심 풀림", (once.value() & kPending) == 0);
+
+  // 두 주기 연속 고장 나는 경우 시험
+  DtcStatus twice;
+  // 첫 주기에 고장
+  twice.report(true);
+  // 다음 주기 시작
+  twice.startCycle();
+  // 0x65에는 의심(0x04)과 이번 주기 검사 전(0x40)이 함께 켜져 있음
+  check("검사하기 전에는 의심 유지", twice.value() == 0x65);
+  // 두 번째 주기에도 고장이 발생
+  twice.report(true);
+  // 0xAF에는 확정(0x08)과 경고등(0x80)이 모두 있다.
+  check("두 주기 고장이면 확정과 경고등", twice.value() == 0xAF);
+  // 진단기로 지우기
+  twice.clear();
+  // 처음 값 0x50으로 돌아가야 함
+  check("지우면 처음으로", twice.value() == 0x50);
+}
+
 int main()
 {
   testLongMessage();
@@ -269,7 +308,7 @@ int main()
   testReadData();
   testDtc();
   testWriteLimit();
-  testWriteLimit();
+  testDtcStatus();
   testTesterInput();
   testTesterResponse();
 

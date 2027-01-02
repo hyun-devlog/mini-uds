@@ -31,3 +31,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS ${CMAKE_SOURCE_DIR}/tester/vin_
     add_executable(read_vin tester/vin_main.cpp tester/can_socket.cpp)
     target_link_libraries(read_vin diag)
 endif()
+
+target_sources(diag PRIVATE ecu/dtc_status.cpp)
+add_executable(status_demo ecu/status_demo.cpp)
+target_link_libraries(status_demo diag)
