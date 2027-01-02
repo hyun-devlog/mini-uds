@@ -372,6 +372,58 @@ void testEcuReset()
   expect("고장 기록이 사라짐", ecu.handle(bytes({ 0x19, 0x02, 0x09 })), bytes({ 0x59, 0x02, 0x09 }));
 }
 
+void testRoutine()
+{
+  DiagServer ecu;
+  const Message start = bytes({ 0x31, 0x01, 0x02, 0x01 });
+  const Message stop = bytes({ 0x31, 0x02, 0x02, 0x01 });
+  const Message result = bytes({ 0x31, 0x03, 0x02, 0x01 });
+  const auto feed = [&](std::int16_t temperature, int count) {
+    for (int i = 0; i < count; ++i)
+    {
+      ecu.updateTemperature(temperature);
+    }
+  };
+
+  expect("기본 세션에서는 거절", ecu.handle(start), bytes({ 0x7F, 0x31, 0x7F }));
+  ecu.handle(bytes({ 0x10, 0x03 }));
+  expect("시작 전 결과 요청", ecu.handle(result), bytes({ 0x7F, 0x31, 0x24 }));
+  expect("없는 루틴", ecu.handle(bytes({ 0x31, 0x01, 0x09, 0x09 })), bytes({ 0x7F, 0x31, 0x31 }));
+  expect("없는 하위 기능", ecu.handle(bytes({ 0x31, 0x04, 0x02, 0x01 })), bytes({ 0x7F, 0x31, 0x12 }));
+  expect("짧은 요청", ecu.handle(bytes({ 0x31, 0x01, 0x02 })), bytes({ 0x7F, 0x31, 0x13 }));
+
+  // 점검을 시작한다.
+  expect("점검 시작", ecu.handle(start), bytes({ 0x71, 0x01, 0x02, 0x01 }));
+  // 끝나기 전에 또 시작한다.
+  expect("두 번 시작은 거절", ecu.handle(start), bytes({ 0x7F, 0x31, 0x22 }));
+  // 절반만 진행한다.
+  feed(300, 5);
+  // 아직 진행 중이므로 02다.
+  expect("진행 중", ecu.handle(result), bytes({ 0x71, 0x03, 0x02, 0x01, 0x02 }));
+  // 점검하는 동안에도 다른 요청에 답해야 한다.
+  expect("점검 중에도 온도 읽기", ecu.handle(bytes({ 0x22, 0x01, 0x01 })), bytes({ 0x62, 0x01, 0x01, 0x01, 0x2C }));
+  // 나머지 다섯 개를 넣는다.
+  feed(300, 5);
+  // 모두 30.0도였으므로 통과다.
+  expect("통과", ecu.handle(result), bytes({ 0x71, 0x03, 0x02, 0x01, 0x00 }));
+
+  // 다시 시작한다.
+  ecu.handle(start);
+  // 30.0도를 다섯 번 넣는다.
+  feed(300, 5);
+  // 갑자기 40.0도로 뛴다.
+  feed(400, 5);
+  // 차이가 10.0도라서 실패다.
+  expect("흔들리면 실패", ecu.handle(result), bytes({ 0x71, 0x03, 0x02, 0x01, 0x01 }));
+
+  // 다시 시작한다.
+  ecu.handle(start);
+  // 도중에 멈춘다.
+  expect("멈추기", ecu.handle(stop), bytes({ 0x71, 0x02, 0x02, 0x01 }));
+  // 이미 멈췄으므로 거절한다.
+  expect("멈출 것이 없음", ecu.handle(stop), bytes({ 0x7F, 0x31, 0x24 }));
+}
+
 int main()
 {
   testLongMessage();
@@ -385,6 +437,8 @@ int main()
   testSessionTimeout();
   testEcuReset();
   testTesterPresent();
+  testRoutine();
+  testRoutine();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");
   return failures == 0 ? 0 : 1;
