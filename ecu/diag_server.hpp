@@ -30,7 +30,8 @@ public:
 private:
   // const는 이 함수가 멤버 변수를 변경하지 않는다는 의미
   uds::Message readData(const uds::Message& request) const;
-  uds::Message writeData(const uds::Message& request);  // 기준값을 바꾸는 함수라서 const가 없음
+  uds::Message writeData(const uds::Message& request);      // 기준값을 바꾸는 함수라서 const가 없음
+  uds::Message changeSession(const uds::Message& request);  // 세션 변경 함수 선언, 상태를 변경하는 함수라 const가 없음
   uds::Message readDtc(const uds::Message& request) const;
   uds::Message clearDtc(const uds::Message& request);
 
@@ -42,4 +43,7 @@ private:
   std::int16_t limit_ = 800;   // 과열 기준 80.0도
   std::uint8_t hotCount_ = 0;  // 기준을 연속으로 넘은 횟수
   std::uint8_t dtcStatus_ = 0;
+  bool extended_ = false;  // 확장 세션인가, 처음에는 기본세션이므로 false
+  // 요청이 올 때마다 0으로 되돌려, 조용했던 시간 카운트
+  std::uint8_t idleCount_ = 0;  // 마지막 요청 뒤 지난 시간, 0.1초 단위
 };

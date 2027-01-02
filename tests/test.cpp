@@ -69,7 +69,8 @@ void testReadData()
   // -55는 2의 보수로 바꾼 값이 0xFFC9
   expect("-5.5도 읽기", ecu.handle(bytes({ 0x22, 0x01, 0x01 })), bytes({ 0x62, 0x01, 0x01, 0xFF, 0xC9 }));
 
-  expect("없는 서비스", ecu.handle(bytes({ 0x10, 0x03 })), bytes({ 0x7F, 0x10, 0x11 }));
+  // 이제 0x10은 있는 서비스로, 아직 만들지 않은 0x3E로 변경
+  expect("없는 서비스", ecu.handle(bytes({ 0x3E, 0x00 })), bytes({ 0x7F, 0x3E, 0x11 }));
   expect("짧은 요청", ecu.handle(bytes({ 0x22, 0x01 })), bytes({ 0x7F, 0x22, 0x13 }));
   expect("없는 DID", ecu.handle(bytes({ 0x22, 0x99, 0x99 })), bytes({ 0x7F, 0x22, 0x31 }));
 }
@@ -101,7 +102,13 @@ void testDtc()
 
 void testWriteLimit()
 {
+  // 처음에는 기본 세션
   DiagServer ecu;
+  // 세션을 바꾸지 않고 쓰면 7F 2E 7F로 거절
+  expect("기본 세션에서는 쓰기 거부", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 })), bytes({ 0x7F, 0x2E, 0x7F }));
+  // 10 03으로 확장 세션을 연다
+  expect("확장 세션 열기", ecu.handle(bytes({ 0x10, 0x03 })), bytes({ 0x50, 0x03, 0x00, 0x32, 0x01, 0xF4 }));
+
   expect("기준을 20.0도로", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 })), bytes({ 0x6E, 0x01, 0x02 }));
   for (int i = 0; i < 3; ++i)
   {
@@ -187,11 +194,27 @@ void testTesterResponse()
         rejects([] { checkResponse(bytes({ 0x19, 0x02, 0x09 }), bytes({ 0x59, 0x02, 0x09, 0x06 })); }));
 }
 
+// 시간이 지나면 세션이 끝났는지 시험하는 함수
+void testSessionTimeout()
+{
+  DiagServer ecu;
+  // 확장 세션 열기
+  ecu.handle(bytes({ 0x10, 0x03 }));
+  for (int i = 0; i < 50; ++i)
+  {
+    // 정상 온도 30.0도를 넣어 0.1초가 지난 것으로 만들기
+    ecu.updateTemperature(300);
+  }
+  // 기본 세션으로 돌아갔으므로 쓰기가 거절되어야 함
+  expect("5초 뒤에는 쓰기 거부", ecu.handle(bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 })), bytes({ 0x7F, 0x2E, 0x7F }));
+}
+
 int main()
 {
   testFrame();
   testReadData();
   testDtc();
+  testWriteLimit();
   testWriteLimit();
   testTesterInput();
   testTesterResponse();

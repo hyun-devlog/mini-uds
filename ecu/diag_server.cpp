@@ -38,6 +38,13 @@ void DiagServer::updateTemperature(std::int16_t temperature)
   // uint16_t로 변경하면 항상 0으로 채워짐 - 결과 예측 가능
   temperature_ = temperature;
 
+  // 확장 세션일 때만 1을 더하고, 50에 닿았는지 확인
+  if (extended_ && ++idleCount_ >= 50)  // 0.1초마다 불리므로 50번이면 5초
+  {
+    // 5초가 지나면 진단기가 사라진 것으로 보고 기본 세션으로 돌아감
+    extended_ = false;
+  }
+
   if (temperature > limit_)
   {
     if (hotCount_ < kHotLimit)
@@ -64,10 +71,16 @@ void DiagServer::updateTemperature(std::int16_t temperature)
 
 Message DiagServer::handle(const Message& request)
 {
+  // 어떤 요청이든 오면 진단기가 살아 있다는 뜻이므로 시간을 처음부터 다시 센다
+  idleCount_ = 0;
   // 요청의 첫 바이트가 서비스 번호
   // handle은 이 번호를 보고 담당 함수를 고른다.
   switch (request.data[0])
   {
+    // 서비스 번호가 0x10 이면
+    case kSessionControl:
+      // 세션 변경 함수의 응답 그대로 돌려주기
+      return changeSession(request);
     // kReadData, kServiceNotSupported는 모두 uds 네임스페이스 내부에 있음
     // kReadData는 constexpr로 컴파일 시 값이 정해지는 상수
     // switch의 case에는 이런 상수만 사용 가능
@@ -117,6 +130,12 @@ Message DiagServer::readData(const Message& request) const
 // 요청 : 2E DID(2) 값(2)   응답 : 6E DID(2)
 Message DiagServer::writeData(const Message& request)
 {
+  // 확장 세션이 아니라면 아래 검사로 넘어가지 않음
+  if (!extended_)
+  {
+    // 7F 2E 7F 로 거절, 마지막 7F가 지금 세션에서는 안된다는 의미
+    return negative(request, kNotInThisSession);
+  }
   if (request.size < 4)
   // 서비스(1) + DID(2) + 값(최소 1 바이트) : 최소 4 바이트가 되어야 함
   {
@@ -202,4 +221,38 @@ Message DiagServer::clearDtc(const Message& request)
   dtcStatus_ = 0;
   hotCount_ = 0;
   return positive(request);
+}
+
+// 요청: 10 세션(1)   응답: 50 세션(1) P2(2) P2*(2)
+Message DiagServer::changeSession(const Message& request)
+{
+  // 서비스 번호와 세션 번호, 총 2바이트 이어야 함
+  if (request.size != 2)
+  {
+    // 길이가 맞지 않아 NRC 0x13으로 거절
+    return negative(request, kIncorrectLength);
+  }
+
+  // 두 번째 바이트에서 원하는 세션 번호 꺼내기
+  const std::uint8_t session = request.data[1];
+  // 01(기본)도 03(확장)도 아니면 지원하지 않는 세션
+  if (session != 0x01 && session != 0x03)  // 기본, 확장
+  {
+    // 서비스는 있지만 하위 기능이 없다는 NRC 0x12로 거절
+    return negative(request, kSubFunctionNotSupported);
+  }
+
+  // 03이면 true, 01이면 false가 된다.
+  extended_ = (session == 0x03);
+
+  // 0x10에 0x40을 더한 0x50으로 시작하는 응답 만들기
+  Message response = positive(request);
+  // 어떤 세션으로 바뀌었는지 다시 적어줌
+  response.add(session);
+  // 응답할 때까지 최대 시간. 두 바이트 00 32로 들어감
+  response.add16(50);  // P2: 50ms 안에 응답
+  // 오래 걸릴 때의 최대 시간. 500 x 10 ms = 5초이고 01 F4로 들어감
+  response.add16(500);  // P2*: 10 ms 단위라서 5초
+  // 완성한 50세션 00 32 01 F4 돌려주기
+  return response;
 }
