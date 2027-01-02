@@ -81,3 +81,20 @@ void canSend(const uds::Message& message)
   */
   HAL_CAN_AddTxMessage(&hcan1, &header, data.data(), &mailbox);
 }
+
+// 응답이 실제로 나갈 시간을 준 뒤 다시 시작
+void resetAfterSend()
+{
+  // 기다리기 시작한 시각 기억
+  const std::uint32_t start = millis();
+
+  // 송신 칸 3개가 모두 비거나 100 ms가 지날 때까지 기다림
+  // 버스가 끊겨도 영원히 멈추지 않음
+  while (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) < 3 && millis() - start < 100)
+  {
+    // 기다림
+  }
+
+  // 칩 전체를 다시 시작
+  NVIC_SystemReset();
+}
