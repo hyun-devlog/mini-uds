@@ -32,6 +32,8 @@ private:
   uds::Message readData(const uds::Message& request) const;
   uds::Message writeData(const uds::Message& request);      // 기준값을 바꾸는 함수라서 const가 없음
   uds::Message changeSession(const uds::Message& request);  // 세션 변경 함수 선언, 상태를 변경하는 함수라 const가 없음
+  uds::Message process(const uds::Message& request);        // 비트를 때어낸 요청을 받아 서비스 고르기
+  uds::Message testerPresent(const uds::Message& request) const;
   uds::Message readDtc(const uds::Message& request) const;
   uds::Message clearDtc(const uds::Message& request);
 

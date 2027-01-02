@@ -100,7 +100,13 @@ int main(int argc, char* argv[])
         {
           // 그 밖의 요청
           // 전처럼 DiagServer가 만든 짧은 응답을 보내기
-          can.send(uds::kResponseId, server.handle(*request));
+          const uds::Message response = server.handle(*request);
+
+          // 크기가 0이면 응답하지 않음, 확인하지 않으면, 길이 0인 프레임이 나감
+          if (response.size > 0)
+          {
+            can.send(uds::kResponseId, response);
+          }
         }
       }
     }

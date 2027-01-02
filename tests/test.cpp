@@ -71,8 +71,8 @@ void testReadData()
   // -55는 2의 보수로 바꾼 값이 0xFFC9
   expect("-5.5도 읽기", ecu.handle(bytes({ 0x22, 0x01, 0x01 })), bytes({ 0x62, 0x01, 0x01, 0xFF, 0xC9 }));
 
-  // 이제 0x10은 있는 서비스로, 아직 만들지 않은 0x3E로 변경
-  expect("없는 서비스", ecu.handle(bytes({ 0x3E, 0x00 })), bytes({ 0x7F, 0x3E, 0x11 }));
+  // 이제 0x3E은 있는 서비스로, 만들지 않은 0xBA로 변경
+  expect("없는 서비스", ecu.handle(bytes({ 0xBA, 0x00 })), bytes({ 0x7F, 0xBA, 0x11 }));
   expect("짧은 요청", ecu.handle(bytes({ 0x22, 0x01 })), bytes({ 0x7F, 0x22, 0x13 }));
   expect("없는 DID", ecu.handle(bytes({ 0x22, 0x99, 0x99 })), bytes({ 0x7F, 0x22, 0x31 }));
 }
@@ -301,6 +301,48 @@ void testDtcStatus()
   check("지우면 처음으로", twice.value() == 0x50);
 }
 
+void testTesterPresent()
+{
+  DiagServer ecu;
+  const Message silent;
+  const Message write = bytes({ 0x2E, 0x01, 0x02, 0x00, 0xC8 });
+
+  // 보통 요청에는 7E 00으로 답한다.
+  expect("3E 00에 답하기", ecu.handle(bytes({ 0x3E, 0x00 })), bytes({ 0x7E, 0x00 }));
+  // 맨 위 비트가 켜져 있으면 답하지 않는다.
+  expect("3E 80은 답하지 않음", ecu.handle(bytes({ 0x3E, 0x80 })), silent);
+  // 없는 하위 기능은 거절한다.
+  expect("3E 01은 거절", ecu.handle(bytes({ 0x3E, 0x01 })), bytes({ 0x7F, 0x3E, 0x12 }));
+  // 거절은 비트가 켜져 있어도 생략하지 않는다.
+  expect("3E 81도 거절은 알림", ecu.handle(bytes({ 0x3E, 0x81 })), bytes({ 0x7F, 0x3E, 0x12 }));
+  // 하위 기능이 빠진 요청이다.
+  expect("짧은 3E", ecu.handle(bytes({ 0x3E })), bytes({ 0x7F, 0x3E, 0x13 }));
+  // 0x22에는 규칙을 적용하지 않으므로 DID 8000이 없다고 답해야 한다.
+  expect("22 80 00은 그대로", ecu.handle(bytes({ 0x22, 0x80, 0x00 })), bytes({ 0x7F, 0x22, 0x31 }));
+
+  // 10 03에 비트를 붙인 요청이다. 답은 없지만 세션은 바뀐다.
+  expect("10 83은 답하지 않음", ecu.handle(bytes({ 0x10, 0x83 })), silent);
+  for (int i = 0; i < 3; i++)
+  {
+    for (int tick = 0; tick < 40; ++tick)
+    {
+      ecu.updateTemperature(300);
+    }
+    // 5초가 되기 전에 연결 신호를 보낸다.
+    ecu.handle(bytes({ 0x3E, 0x80 }));
+  }
+  // 12초가 지났지만 세션이 살아 있어야 한다.
+  expect("3E 80이 세션을 유지", ecu.handle(write), bytes({ 0x6E, 0x01, 0x02 }));
+
+  // 이번에는 5초 동안 아무것도 보내지 않는다.
+  for (int tick = 0; tick < 50; ++tick)
+  {
+    ecu.updateTemperature(300);
+  }
+  // 세션이 끝나 쓰기가 거절되어야 한다.
+  expect("신호가 없으면 세션 종료", ecu.handle(write), bytes({ 0x7F, 0x2E, 0x7F }));
+}
+
 int main()
 {
   testLongMessage();
@@ -311,6 +353,8 @@ int main()
   testDtcStatus();
   testTesterInput();
   testTesterResponse();
+  testSessionTimeout();
+  testTesterPresent();
 
   std::cout << (failures == 0 ? "모든 테스트 통과\n" : "실패한 테스트가 있음\n");
   return failures == 0 ? 0 : 1;
